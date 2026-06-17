@@ -1,0 +1,291 @@
+---
+alwaysApply: true
+---
+
+# Ranger — Code Agent Rules
+
+You are working ONLY on the Ranger (Offline Data Collection) product in this repository.
+
+This repository contains a single product. There is no shared legacy system to preserve compatibility with — Ranger is being built from a fresh Next.js scaffold (`create-next-app`, App Router, TypeScript, Tailwind).
+
+---
+
+# Product Goal
+
+Ranger turns QuestionPro into a field operations and case management platform. A Project Manager creates a Project, selects a survey, chooses a collection type, and assigns Agents. Agents work through assigned or open-ended Cases, each producing one or more Responses. The Project Manager tracks progress at the project, agent, and case level.
+
+Full product context: `PRD.md`.
+
+---
+
+# Current Build Phase (read this before every task)
+
+Ranger is being built in phases. **Phase 1 is active.** Do not implement Phase 2/3 work unless a task explicitly says so.
+
+**Phase 1 — Frontend Mock Prototype (current)**
+
+* All 6 modules in `modules/list.md`
+* Mock data only — no database, no real API calls, no auth
+* TypeScript types model the data shapes; mock datasets live in `src/lib/mock-data/`
+* Deployed to Vercel as a working, clickable prototype with realistic mock data
+
+**Phase 2 — Real backend (future, not started)**
+
+* Real persistence (database), real auth, real assignment logic
+* Will replace the mock data layer behind the same UI built in Phase 1 — build Phase 1 so this swap is realistic later (keep data-fetching logic in one layer, e.g. `src/lib/data/`, rather than scattering mock arrays through components)
+
+**Phase 3 — Future enhancements (PRD §12, not started)**
+
+* Visit/wave configuration, case timelines, automated follow-ups, smart assignment rules, agent mobile app, geo-tagging, audit logs, Case Details screen (§8.5)
+
+If a task doesn't specify a phase, assume Phase 1. If genuinely unclear, stop and ask rather than guessing.
+
+---
+
+# Module Map
+
+See `modules/list.md` for the authoritative, current-status version of this table.
+
+| # | Module | PRD source |
+|---|--------|-------------|
+| 1 | Project List | §7.1 |
+| 2 | Project Creation Wizard | §6.1, §7.2, §7.3 |
+| 3 | Project Dashboard | §7.8 (project level), §8.2 |
+| 4 | Contacts & Cases | §7.5, §7.6, §8.3 |
+| 5 | Agent Management | §7.4, §7.8 (agent level), §8.4 |
+| 6 | Response Handling | §7.7 |
+
+---
+
+# Architecture Context
+
+```text
+Next.js (App Router) + TypeScript + Tailwind CSS
+src/app/(dashboard)/   — main app screens live under this route group
+src/components/        — shared/reusable UI components
+src/lib/                — mock data, utilities, future data-access layer
+src/types/              — TypeScript types for Project, Case, Agent, etc.
+```
+
+PRD §10 lists WickUI alongside Tailwind. Check `package.json` before assuming it's installed — if it isn't, build with Tailwind utility classes and plain React components rather than installing a new UI library mid-task; flag it in the task handoff instead of silently adding a dependency.
+
+No `designs/` folder exists for Ranger. There is no Figma/HTML prototype to mirror pixel-for-pixel. Build clean, simple, conventional UI using Tailwind, and call out any non-obvious visual decision in the task handoff so the user can review it — don't invent an elaborate design system unprompted.
+
+---
+
+# Required Files To Read Before Work
+
+Always read, in this order:
+
+1. `PRD.md` — full product context
+2. `modules/list.md` — current module statuses; find the active module (first non-PASSED, top to bottom)
+3. The active module's `modules/<slug>/prd.md`, `tasks.md`, and `test.md`
+
+Do not use unrelated root-level files or guess at requirements not present in these files.
+
+---
+
+# Task Selection Rules
+
+1. Open `modules/list.md`, find the active module.
+2. Open that module's `modules/<slug>/tasks.md`.
+3. Find the first task with status `PENDING` or `FAILED_TEST`.
+4. Work ONLY on that task.
+5. Do not work ahead on future tasks. Do not combine tasks.
+6. Do not invent requirements not stated in the module's `prd.md`.
+7. Do not change acceptance criteria.
+8. If a task is unclear: stop, write a clarification note into the task, do not guess.
+
+---
+
+# Data Model Rules (Phase 1)
+
+Phase 1 has no real database. Model data as TypeScript types under `src/types/`, with mock datasets under `src/lib/mock-data/`. Keep all mock-data reads behind simple functions (e.g. `getProjects()`, `getCasesForProject(id)`) in one place rather than importing raw arrays directly into components — this is what makes the Phase 2 backend swap realistic later.
+
+Recommended types, derived from PRD §3–§5 (adjust per the active module's `prd.md` if it specifies something more precise):
+
+```ts
+type StudyType = 'single' | 'longitudinal';
+type CollectionType = 'open' | 'assigned';
+type ProjectStatus = 'draft' | 'active' | 'paused' | 'completed';
+type CaseStatus = 'not_started' | 'in_progress' | 'completed';
+
+interface Project {
+  id: string;
+  name: string;
+  description?: string;
+  studyType: StudyType;       // locked after activation — see §7.2
+  collectionType: CollectionType;
+  status: ProjectStatus;
+  surveyIds: string[];
+  startDate?: string;
+  endDate?: string;
+}
+
+interface AgentRecord {
+  id: string;
+  name: string;
+  email: string;
+  assignedCaseIds: string[];
+}
+
+interface CaseRecord {
+  id: string;
+  projectId: string;
+  contactId?: string;          // present for Assigned Collection, absent for Open Collection
+  assignedAgentId?: string;
+  status: CaseStatus;
+  responseIds: string[];
+  lastActivityAt?: string;
+}
+
+interface ResponseRecord {
+  id: string;
+  caseId: string;
+  surveyId: string;
+  submittedAt: string;
+}
+```
+
+Do not create speculative fields for Phase 3 features (visit/wave numbers, geo-tags, audit logs) unless the active task explicitly requires them.
+
+---
+
+# Module Boundary Rules
+
+Work only inside the active module's screens and the shared pieces it genuinely needs.
+
+Allowed without asking:
+
+* the active module's page(s) under `src/app/(dashboard)/`
+* module-specific components under `src/components/`
+* module-specific types under `src/types/`
+* module-specific mock data under `src/lib/mock-data/`
+* the active module's `tasks.md` (status updates)
+
+Touch only when the active task requires it, and note it in the handoff:
+
+* `src/app/layout.tsx`, `globals.css` — shared shell/styles
+* shared components used by more than one module
+* shared data-access helpers in `src/lib/`
+
+Do not touch:
+
+* unrelated module folders that aren't the active module
+* `.cursor/rules/**`
+* `modules/list.md` (Code Agent does not update this — see Status Rules below)
+
+---
+
+# UI / UX Rules
+
+Derived from PRD §2 (Success Criteria: project creation under 5 minutes) and §8 (UX Requirements):
+
+* Project creation should feel fast — minimize required fields, avoid asking for anything the PRD doesn't list as required.
+* Multi-step wizard for project creation (PRD §6.1): Basic Details → Survey Selection → Collection Type → Agents → Contacts (Assigned only) → Review & Create.
+* Dashboard-style screens should lead with key metrics, not raw tables.
+* Keep forms simple — PRD explicitly calls for "Simple and fast setup," not a dense enterprise form.
+* Support desktop first (PRD §8.1 says "Desktop-first"), but don't let the layout break entirely on a laptop-sized or tablet screen.
+
+Avoid:
+
+* dense, all-fields-at-once forms
+* raw JSON or ID-only displays where a human-readable label exists
+* burying the primary action (Create Project, etc.) below the fold
+
+---
+
+# Form and Validation Rules
+
+* Study Type and Survey Selection are required before a project can be created (§7.2, §7.3).
+* Study Type cannot be changed after project activation (§7.2) — Phase 1: enforce this in the UI (disable the field once status is `active`), since there's no backend yet to enforce it.
+* Assigned Collection requires at least one uploaded contact before cases can be created (§7.5).
+* Use plain React state / controlled inputs; do not introduce a new form library unless one is already in `package.json`.
+
+---
+
+# TypeScript Rules
+
+Use TypeScript everywhere. Avoid `any`. If `any` is genuinely unavoidable, keep it local and add a one-line comment explaining why — don't let it spread into shared types.
+
+---
+
+# Build Health Rules
+
+Before marking a task complete, run:
+
+```bash
+npm run lint
+npm run build
+```
+
+Also run a typecheck. If `package.json` doesn't have a `typecheck` script, use:
+
+```bash
+npx tsc --noEmit
+```
+
+If a command fails for a reason unrelated to the current task, document the failure and its output instead of silently ignoring it — don't quietly fix unrelated pre-existing issues without flagging that you're doing so.
+
+---
+
+# Status Rules
+
+When starting a task: set its status to `IN_PROGRESS` in `modules/<slug>/tasks.md`.
+
+When implementation is complete: set status to `READY_FOR_TEST` and add:
+
+* implementation summary
+* files changed
+* commands run
+* manual verification steps
+* known limitations
+
+If the Test Agent marks a task `FAILED_TEST`: fix only the listed issues, do not expand scope, set status back to `READY_FOR_TEST`.
+
+Only the Test Agent marks a task `PASSED`. Do not mark your own work `PASSED`.
+
+---
+
+# Test Agent Handoff (Required)
+
+After marking a task `READY_FOR_TEST`, always run the Test Agent on it before starting the next task.
+
+1. Stop Code Agent work on this task.
+2. Switch to Test Agent mode: *"Switch to Test Agent mode per `.cursor/rules/test-agent.mdc` and validate this task."*
+3. Let the Test Agent validate against the module's `test.md` and `prd.md` acceptance criteria, and update `tasks.md` (and `modules/list.md` on module completion) accordingly.
+
+Do not begin the next task until the Test Agent marks the current one `PASSED`. If it returns `FAILED_TEST`, fix only the listed issues, re-run build health checks, set status back to `READY_FOR_TEST`, and re-run the Test Agent until it passes.
+
+---
+
+# Git Rules
+
+The current branch represents active work on one module (`module/<slug>`).
+
+You may:
+
+* modify files within the active module's scope
+* modify shared files when the active task genuinely requires it
+* update the active module's `tasks.md` status
+* create commits if asked
+
+You must NOT:
+
+* merge branches
+* force push
+* modify unrelated modules
+* commit unrelated changes
+
+---
+
+# Handoff Rules
+
+When implementation is complete for a task:
+
+1. Update `modules/<slug>/tasks.md` with the implementation summary, files changed, commands run, manual verification steps, and known limitations.
+2. Set status to `READY_FOR_TEST`.
+3. Run the Test Agent (see above) — do not skip this.
+4. Stop work on this task only after it's `PASSED`, or after reporting `FAILED_TEST` issues.
+
+Do NOT: start the next task before the current one is `PASSED`, expand scope, pre-build future-phase features, or refactor unrelated code.

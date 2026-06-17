@@ -1,0 +1,197 @@
+# Ranger — Documentation Generator Guide
+
+## Purpose
+
+This file is used by an engineering/product LLM to generate `prd.md`, `tasks.md`, and `test.md` for a Ranger module. This file is NOT the Ranger PRD itself — that's `PRD.md` at repo root. This is the source-of-truth guide for turning a slice of that PRD into module-specific, implementation-ready documentation.
+
+Generated module docs must guide a Code Agent to build only what the module's PRD section actually specifies, scoped to Phase 1 (frontend, mock data) unless told otherwise — see Build Phases in `.cursor/rules/code-agent.mdc`.
+
+---
+
+# Product Context
+
+Ranger (Offline Data Collection) extends QuestionPro into a field data collection and case management platform. A Project Manager creates a Project (choosing a Study Type — single survey or longitudinal — and a Collection Type — open or assigned), assigns Agents, and tracks progress. Agents work through Cases, each producing one or more Responses.
+
+Phase 1 is a frontend-only prototype using mock data, built to validate the flows before any real backend exists.
+
+---
+
+# Product Philosophy
+
+Optimize for:
+
+* project setup taking under 5 minutes (PRD §2)
+* clear visibility into progress at the project, agent, and case level
+* a simple, fast project creation wizard, not a dense enterprise form
+* mock data realistic enough to validate the flows with real users before building a backend
+* a clean separation between UI and data access, so swapping mock data for a real backend in Phase 2 doesn't require rewriting screens
+
+Avoid:
+
+* building Phase 2/3 features (real persistence, smart assignment, geo-tagging, mobile app, audit logs) before Phase 1 is validated
+* hardcoding mock data directly inside components instead of behind a data-access function
+* inventing AI-generation features, chat assistants, or anything not described in `PRD.md` — Ranger does not currently include an AI-generation component
+* dense, all-fields-at-once forms that contradict the "fast setup" success criterion
+
+---
+
+# Primary Users
+
+PRD §3 defines exactly two user types. Do not invent a third (e.g. an Admin role) unless a later PRD update adds one.
+
+## Project Manager (PM)
+
+Creates and manages projects, assigns agents and contacts, tracks progress and performance.
+
+## Agent
+
+Field enumerator. Collects responses. (PRD §6.3 "Agent Flow" is explicitly Future Phase — do not build an agent-facing collection UI in Phase 1 unless a task says otherwise.)
+
+---
+
+# Core Concepts (PRD §4–§5)
+
+* **Project** — container for a field data collection initiative: Study Type, Survey(s), Agents, Cases, optional Contacts, progress tracking.
+* **Study Type** — `single` (one response per respondent) or `longitudinal` (multiple responses per case, e.g. visits/waves). Set at creation, locked after activation.
+* **Survey** — an existing QuestionPro survey used for collection.
+* **Contact** — a respondent/entity; used to create Cases in Assigned Collection.
+* **Case** — the core unit of work for a respondent/entity. One case per contact in Assigned Collection; created dynamically in Open Collection. Assigned to one Agent. Lifecycle: Not Started → In Progress → Completed.
+* **Response** — a survey submission linked to a Case. Multiple responses per case only in longitudinal studies.
+* **Collection Type** — **Open** (no predefined contacts, cases created dynamically) or **Assigned** (predefined contacts, structured assignment).
+
+---
+
+# Module File Requirements
+
+For any Ranger module, generate exactly:
+
+```text
+modules/<slug>/
+  prd.md
+  tasks.md
+  test.md
+```
+
+Find the slug and current status in `modules/list.md`. Do not create a module folder that isn't listed there — if a new module is genuinely needed, add it to `list.md` first.
+
+---
+
+# prd.md Generation Rules
+
+Each module `prd.md` must include:
+
+1. Module Overview
+2. Goals
+3. Non-Goals
+4. Primary Users (subset of PM/Agent relevant to this module)
+5. Current Phase & Scope (state explicitly: Phase 1, mock data, no backend)
+6. Entry Points / Routes
+7. User Flows
+8. Screens
+9. Functional Requirements
+10. Data Requirements (TypeScript shapes + mock dataset description)
+11. UX Requirements
+12. Error & Empty States
+13. Mobile/Responsive Requirements
+14. Acceptance Criteria
+15. Out of Scope (explicitly list Phase 2/3 items that are NOT part of this module)
+
+Be specific enough that a Code Agent can implement without guessing. Do NOT write vague requirements like "add project tracking" or "make it user friendly." Instead define exact routes, exact fields, exact statuses, exact mock data shape, exact empty/error states, and exact acceptance criteria.
+
+---
+
+# test.md Generation Rules
+
+Each module `test.md` must define executable, automated test requirements — not only a manual QA checklist.
+
+Each `test.md` must include:
+
+1. Test Strategy
+2. Required Playwright E2E Tests
+3. Required Unit Tests
+4. Required Validation Tests (form rules, locked-field rules, etc.)
+5. Required Mock-Data Integrity Tests (data shapes match the PRD, no accidental real network calls)
+6. Responsive Tests
+7. Accessibility Tests (basics — labels, contrast, keyboard nav)
+8. Build Health Checks
+9. Pass Criteria
+
+## Recommended test stack
+
+* **Playwright** — project creation wizard steps, list/filter behavior, dashboard rendering, contacts/cases bulk actions, agent assignment flows, route protection if applicable.
+* **Vitest** (or whatever unit framework is already in `package.json` — check before assuming) — mock data shape validation, study-type lock logic, single-vs-longitudinal response rules, status transition logic.
+
+## Required build checks
+
+```bash
+npm run lint
+npm run build
+npx tsc --noEmit
+```
+
+If a unit test runner isn't yet in `package.json`, the Test Agent should note that rather than fail the whole module over it.
+
+---
+
+# tasks.md Generation Rules
+
+Break the module into small, implementation-ready tasks. Avoid tasks like "Build the dashboard" — prefer:
+
+* Add `Project` and related types to `src/types/`
+* Create mock project dataset in `src/lib/mock-data/projects.ts`
+* Build project list page with status filter
+* Add empty state for "no projects yet"
+* Add Study Type step to creation wizard with single/longitudinal toggle
+* Lock Study Type field once project status is `active`
+* Add Playwright test for project creation happy path
+* Add Vitest test for study-type lock logic
+
+Each `tasks.md` must include:
+
+1. Module Status
+2. Task Status Definitions
+3. Implementation Tasks
+4. Testing Tasks
+5. Acceptance Criteria
+6. Code Agent Rules (reference `.cursor/rules/code-agent.mdc`)
+7. Test Agent Rules (reference `.cursor/rules/test-agent.mdc`)
+
+Task statuses: `PENDING`, `IN_PROGRESS`, `READY_FOR_TEST`, `FAILED_TEST`, `PASSED`, `BLOCKED`.
+
+---
+
+# Engineering Stack
+
+```text
+Next.js (App Router)
+React
+TypeScript
+Tailwind CSS
+ESLint (already configured — eslint.config.mjs)
+Mock data via plain TypeScript modules (Phase 1)
+Playwright (E2E) — add if not already present
+Vitest or existing unit framework — add if not already present
+```
+
+Phase 2 will add a real database, API routes or server actions, and auth. Do not pre-build these in Phase 1 module docs.
+
+---
+
+# Branching Rules
+
+Each module uses a dedicated branch: `module/<slug>`. Only merge into `main` after every task in that module's `tasks.md` is `PASSED`, build health passes, and the module is approved.
+
+---
+
+# Definition of Done for a Ranger Module
+
+A module is complete only when:
+
+* its `prd.md` requirements are implemented
+* every task in `tasks.md` is `PASSED`
+* required Playwright/unit tests exist and pass
+* lint, typecheck, and build all pass
+* the module works against mock data exactly as specified (no accidental Phase 2 backend assumptions)
+* responsive behavior and basic accessibility are covered
+* module boundaries are respected — no unrelated files were touched
+* no Phase 2/3 scope was added
